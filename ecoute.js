@@ -12,8 +12,12 @@ function lecteur(s,v){var w=document.createElement('div');w.className='verset__a
   var a=document.createElement('audio'),o=document.createElement('source');a.controls=true;a.preload='none';a.className='verset__audio-player';
   a.setAttribute('aria-label','Récitation de '+s+':'+v);o.src=url(s,v);o.type='audio/mpeg';secours(o,w,o.src);a.appendChild(o);w.appendChild(a);return w}
 function poser(bloc,texte){if(bloc.querySelector('.verset__audio'))return;var l=parse(texte);if(!l.length)return;
-  var d=document.createElement('div');d.className='verset__audio';l.forEach(function(x){d.appendChild(lecteur(x.s,x.v))});bloc.appendChild(d)}
+  var d=document.createElement('div');d.className='verset__audio';var w=lecteur(l[0].s,l[0].v);d.appendChild(w);
+  if(l.length>1){var fin=l[l.length-1],a=w.querySelector('audio');a._seq={u:l.map(function(x){return url(x.s,x.v)}),i:0};
+    w.querySelector('.verset__audio-label').textContent='S.'+l[0].s+':'+l[0].v+'–'+fin.v+' · Ḥuṣarī';a.setAttribute('aria-label','Récitation de '+l[0].s+':'+l[0].v+' à '+fin.v)}
+  bloc.appendChild(d)}
 function tout(){
+  document.querySelectorAll('audio[data-suite]').forEach(function(a){a._seq={u:a.getAttribute('data-suite').split(' '),i:0}});
   document.querySelectorAll('article.a').forEach(function(e){var b=e.querySelector('header b');if(b)poser(e,b.textContent)});
   document.querySelectorAll('blockquote').forEach(function(e){var a=e.querySelector('cite a[href*="islamducoran.fr/sourate/"]');if(a)poser(e,a.textContent)});
   document.querySelectorAll('div.v').forEach(function(e){var a=e.querySelector('a[href*="islamducoran.fr/sourate/"]');if(a)poser(e,a.textContent)});
@@ -108,7 +112,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   }
   function qExact(c) {
     var a = c.audio, t = a._t, L = c.sm.groupes[0];
-    if (!t || !c.sm.ar || c.liste.length !== 1 || !a.duration || !tValide(a) || !L || L.length !== t.m) return null;
+    if (!t || !c.sm.ar || c.liste.length !== 1 || a._seq || !a.duration || !tValide(a) || !L || L.length !== t.m) return null;
     var w = t.w, n = w.length / 2, ct = a.currentTime, j = -1, k;
     for (k = 0; k < n; k++) { if (w[2 * k] <= ct) j = k; else break; }
     var jj = j - t.off;
@@ -120,7 +124,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   }
   function progression() {
     if (!cur) return;
-    var a = cur.audio, N = cur.liste.length, k = Math.max(0, cur.liste.indexOf(a));
+    var a = cur.audio, N = a._seq ? a._seq.u.length : cur.liste.length, k = a._seq ? a._seq.i : Math.max(0, cur.liste.indexOf(a));
     var sm = cur.sm, q = qExact(cur);
     if (q === null) {                                          /* pas d'horodatage exact : estimation proportionnelle */
       var f = a.duration ? Math.min(1, a.currentTime / a.duration) : 0;
@@ -157,17 +161,17 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   function repSauvee() { try { var v = localStorage.getItem('sm.rep'); return REP.indexOf(v) >= 0 ? +v : 1; } catch (e) { return 1; } }
   function repAppliquer(n, source) {            /* le choix vaut pour tous les lecteurs de la page, et pour les pages suivantes */
     try { localStorage.setItem('sm.rep', String(n)); } catch (e) {}
-    document.querySelectorAll('audio').forEach(function (a) { if (a._rep) { a._rep.n = n; a._rep.fait = 0; a.loop = (n === 0 && !a._ext); } });
+    document.querySelectorAll('audio').forEach(function (a) { if (a._rep) { a._rep.n = n; a._rep.fait = 0; a.loop = (n === 0 && !a._ext && !a._seq); } });
     document.querySelectorAll('.sm-rep').forEach(function (s) { if (s !== source) s.value = String(n); });
   }
   function poserRep(a) {
     if (a._rep || a.closest('.ec-dock')) return;
     var host = a.closest('.verset__audio-inner, .defil__audio'); if (!host) return;
-    var n0 = repSauvee(); a._rep = { n: n0, fait: 0 }; a.loop = (n0 === 0);
+    var n0 = repSauvee(); a._rep = { n: n0, fait: 0 }; a.loop = (n0 === 0 && !a._seq);
     var s = document.createElement('select'); s.className = 'sm-rep'; s.title = 'Répéter ce verset'; s.setAttribute('aria-label', 'Répétition de la récitation');
     REP.forEach(function (v) { var o = document.createElement('option'); o.value = v; o.textContent = v === '1' ? '↻ 1×' : v === '0' ? '↻ ∞ boucle' : '↻ ' + v + '×'; s.appendChild(o); });
     s.value = String(n0);
-    s.addEventListener('change', function () { repAppliquer(+s.value, s); a._rep.n = +s.value; a.loop = (a._rep.n === 0 && !a._ext); });
+    s.addEventListener('change', function () { repAppliquer(+s.value, s); a._rep.n = +s.value; a.loop = (a._rep.n === 0 && !a._ext && !a._seq); });
     a.insertAdjacentElement('afterend', s);
   }
   function scanRep(racine) { (racine.querySelectorAll ? racine.querySelectorAll('audio') : []).forEach(poserRep); if (racine.tagName === 'AUDIO') poserRep(racine); }
@@ -180,7 +184,15 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   document.addEventListener('play', function (e) { var a = e.target; if (a && a._rep) { if (a._rejoue) a._rejoue = false; else a._rep.fait = 0; } }, true);
   document.addEventListener('ended', function (e) {
     var a = e.target; if (!a || !a._rep || (a.loop && !a._ext)) return;
-    if (a._rep.n === 0 || a._rep.fait < a._rep.n - 1) { a._rep.fait++; a._rejoue = true; a.currentTime = 0; a.play().catch(function () {}); }
+    if ((a._rep.n === 0 && !a._seq) || a._rep.fait < a._rep.n - 1) { a._rep.fait++; a._rejoue = true; a.currentTime = 0; a.play().catch(function () {}); }
+  }, true);
+
+  /* ── SUITE : plusieurs versets s'enchaînent dans le même lecteur (après les éventuelles répétitions) ── */
+  document.addEventListener('ended', function (e) {
+    var a = e.target; if (!a || !a._seq || a._rejoue) return;
+    var q = a._seq, suite = q.i < q.u.length - 1, vitesse = a.playbackRate;
+    q.i = suite ? q.i + 1 : 0; a.src = q.u[q.i]; a.playbackRate = vitesse;
+    if (suite || (a._rep && a._rep.n === 0)) a.play().catch(function () {});
   }, true);
 
   /* ── EXTRAITS : quand le texte affiché n'est qu'une partie de l'ayah, l'audio est calé sur l'extrait ──
